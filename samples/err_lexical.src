@@ -1,0 +1,11 @@
+! Lexical Errors Demo
+! Demonstrates errors caught during lexical analysis (scanning)
+! Errors: unterminated string literal, invalid character
+program lexical_errors;
+var x : integer;
+begin
+  x := 42;
+  write('Hello World);
+  write(x);
+  x := 10 @ 5
+end.

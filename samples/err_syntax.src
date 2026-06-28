@@ -1,0 +1,12 @@
+! Syntax Errors Demo
+! Demonstrates errors caught during parsing (syntax analysis)
+! Errors: missing semicolons, missing 'then', missing 'end'
+program syntax_errors;
+var x, y : integer;
+begin
+  x := 10
+  y := 20;
+  if x > y
+    write(x);
+  write(y)
+.

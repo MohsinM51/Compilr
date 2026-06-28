@@ -1,0 +1,13 @@
+! Type & Array Errors Demo
+! Demonstrates type mismatches and invalid array access
+! Errors: indexing a non-array, calling a variable as a function
+program type_errors;
+var x : integer;
+var y : integer;
+
+begin
+  x := 10;
+  y := x[5];
+  x(10);
+  write(x)
+end.

@@ -1,0 +1,34 @@
+! GCD Program
+! Computes Greatest Common Divisor using Euclidean algorithm
+program gcd;
+var a, b, temp : integer;
+
+procedure swap(x, y : integer);
+var t : integer;
+begin
+  t := x;
+  x := y;
+  y := t
+end;
+
+function compute_gcd(x, y : integer) : integer;
+begin
+  while y <> 0 do
+  begin
+    temp := y;
+    y := x - (x / y) * y;
+    x := temp
+  end;
+  compute_gcd := x
+end;
+
+begin
+  read(a);
+  read(b);
+  write('GCD of ');
+  write(a);
+  write(' and ');
+  write(b);
+  write(' is: ');
+  write(compute_gcd(a, b))
+end.

@@ -1,0 +1,17 @@
+! Declaration Errors Demo
+! Demonstrates duplicate declaration and scope errors
+! Errors: duplicate variable, duplicate function, array used without index
+program declaration_errors;
+var x : integer;
+var x : integer;
+var arr : array[10] of integer;
+
+function add(a : integer; a : integer) : integer;
+begin
+  add := a + a
+end;
+
+begin
+  x := arr;
+  write(x)
+end.

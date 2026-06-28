@@ -1,0 +1,21 @@
+! Factorial Program
+! Computes factorial using a recursive function
+program factorial;
+var n, result : integer;
+
+function fact(x : integer) : integer;
+begin
+  if x <= 1 then
+    fact := 1
+  else
+    fact := x * fact(x - 1)
+end;
+
+begin
+  read(n);
+  result := fact(n);
+  write('Factorial of ');
+  write(n);
+  write(' is ');
+  write(result)
+end.

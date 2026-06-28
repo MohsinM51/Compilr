@@ -1,0 +1,6 @@
+! Hello World Program
+! Demonstrates basic write statement
+program hello;
+begin
+  write('Hello, World!')
+end.

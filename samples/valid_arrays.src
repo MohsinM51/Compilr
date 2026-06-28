@@ -1,0 +1,27 @@
+! Array Operations
+! Demonstrates array usage with read and write
+program arrays;
+var arr : array[10] of integer;
+var i, sum : integer;
+
+begin
+  ! Read 10 values into array
+  i := 0;
+  while i < 10 do
+  begin
+    read(arr[i]);
+    i := i + 1
+  end;
+
+  ! Compute sum
+  sum := 0;
+  i := 0;
+  while i < 10 do
+  begin
+    sum := sum + arr[i];
+    i := i + 1
+  end;
+
+  write('Sum of array elements: ');
+  write(sum)
+end.

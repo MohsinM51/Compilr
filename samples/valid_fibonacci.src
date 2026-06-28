@@ -1,0 +1,20 @@
+! Fibonacci Sequence
+! Computes first N fibonacci numbers using a while loop
+program fibonacci;
+var n, a, b, temp, count : integer;
+
+begin
+  read(n);
+  a := 0;
+  b := 1;
+  count := 0;
+  write('Fibonacci sequence:');
+  while count < n do
+  begin
+    write(a);
+    temp := a + b;
+    a := b;
+    b := temp;
+    count := count + 1
+  end
+end.

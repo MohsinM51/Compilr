@@ -1,0 +1,18 @@
+! Semantic Errors Demo
+! Demonstrates errors caught during semantic analysis
+! Errors: undeclared variable, type mismatch, wrong arg count
+program semantic_errors;
+var x : integer;
+
+function square(n : integer) : integer;
+begin
+  square := n * n
+end;
+
+begin
+  x := 10;
+  y := 20;
+  x := 'hello';
+  x := square(1, 2, 3);
+  write(x)
+end.

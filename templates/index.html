@@ -1,0 +1,1180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>COMPILR — Compiler Pipeline IDE</title>
+    <meta name="description" content="COMPILR — A complete 7-phase compiler pipeline for a Pascal-like language: Lexical Analysis, Syntax Analysis, Semantic Analysis, ICG, Optimization, Code Generation, and Listing.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <style>
+        /* ═══════════════════════════════════════════════════ */
+        /*  RESET & ROOT                                      */
+        /* ═══════════════════════════════════════════════════ */
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --bg-deep:        #0a0e0a;
+            --bg-panel:       #0d120d;
+            --bg-panel-alt:   #111611;
+            --bg-input:       #0b100b;
+            --border:         #1a2e1a;
+            --border-bright:  #2a4a2a;
+            --green-dim:      #1a3a1a;
+            --green:          #00ff41;
+            --green-mid:      #33cc33;
+            --green-soft:     #88cc88;
+            --green-muted:    #4a7a4a;
+            --green-text:     #c0e8c0;
+            --red:            #ff3333;
+            --red-dim:        #331111;
+            --red-soft:       #cc4444;
+            --amber:          #ffaa00;
+            --amber-dim:      #332200;
+            --cyan:           #00cccc;
+            --cyan-dim:       #003333;
+            --white:          #e0e8e0;
+            --gray:           #556655;
+            --font-mono:      'JetBrains Mono', 'Share Tech Mono', 'Courier New', monospace;
+            --radius:         4px;
+            --glow:           0 0 8px rgba(0, 255, 65, 0.15);
+            --glow-strong:    0 0 20px rgba(0, 255, 65, 0.25);
+        }
+
+        html, body {
+            height: 100%;
+            overflow: hidden;
+            background: var(--bg-deep);
+            color: var(--green-text);
+            font-family: var(--font-mono);
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        /* Scanline overlay */
+        body::after {
+            content: '';
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 9999;
+            background: repeating-linear-gradient(
+                0deg,
+                transparent,
+                transparent 2px,
+                rgba(0, 0, 0, 0.03) 2px,
+                rgba(0, 0, 0, 0.03) 4px
+            );
+        }
+
+        ::selection {
+            background: var(--green-dim);
+            color: var(--green);
+        }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: var(--bg-deep); }
+        ::-webkit-scrollbar-thumb { background: var(--green-dim); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--border-bright); }
+
+        /* ═══════════════════════════════════════════════════ */
+        /*  LAYOUT                                            */
+        /* ═══════════════════════════════════════════════════ */
+        .app-container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        /* ─── HEADER ─── */
+        .header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 16px;
+            height: 44px;
+            min-height: 44px;
+            background: var(--bg-panel);
+            border-bottom: 1px solid var(--border);
+        }
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .logo-icon {
+            width: 30px;
+            height: 30px;
+            border-radius: 4px;
+        }
+        .logo-icon img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            filter: drop-shadow(0 0 4px rgba(0,255,65,0.3));
+        }
+        .logo-text {
+            font-size: 15px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            color: var(--green);
+            text-shadow: var(--glow);
+        }
+        .header-subtitle {
+            font-size: 11px;
+            color: var(--green-muted);
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* ─── PIPELINE PROGRESS BAR ─── */
+        .pipeline-bar {
+            display: flex;
+            align-items: center;
+            padding: 0 16px;
+            height: 36px;
+            min-height: 36px;
+            background: var(--bg-panel-alt);
+            border-bottom: 1px solid var(--border);
+            gap: 2px;
+            overflow-x: auto;
+        }
+        .pipeline-stage {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 10px;
+            font-size: 10px;
+            letter-spacing: 0.8px;
+            text-transform: uppercase;
+            color: var(--gray);
+            border: 1px solid transparent;
+            border-radius: 3px;
+            transition: all 0.3s;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        .pipeline-stage.active {
+            color: var(--green);
+            border-color: var(--border-bright);
+            background: var(--green-dim);
+        }
+        .pipeline-stage .stage-num {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 1px solid var(--gray);
+            font-size: 9px;
+            font-weight: 600;
+        }
+        .pipeline-stage.active .stage-num {
+            border-color: var(--green);
+            color: var(--green);
+        }
+        .pipeline-stage .stage-status {
+            font-size: 10px;
+        }
+        .pipeline-stage.status-success { color: var(--green); }
+        .pipeline-stage.status-success .stage-num {
+            border-color: var(--green);
+            background: rgba(0,255,65,0.1);
+            color: var(--green);
+        }
+        .pipeline-stage.status-error { color: var(--red-soft); }
+        .pipeline-stage.status-error .stage-num {
+            border-color: var(--red-soft);
+            background: rgba(255,51,51,0.1);
+            color: var(--red-soft);
+        }
+        .pipeline-stage.status-skipped { color: var(--gray); opacity: 0.5; }
+        .pipeline-arrow {
+            color: var(--gray);
+            font-size: 10px;
+            padding: 0 2px;
+        }
+
+        /* ─── MAIN ─── */
+        .main-area {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* ─── SOURCE EDITOR ─── */
+        .editor-pane {
+            width: 38%;
+            min-width: 300px;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid var(--border);
+        }
+        .pane-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            height: 32px;
+            padding: 0 12px;
+            background: var(--bg-panel);
+            border-bottom: 1px solid var(--border);
+            font-size: 11px;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: var(--green-muted);
+        }
+        .pane-header-actions {
+            display: flex;
+            gap: 6px;
+        }
+        .editor-wrapper {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+            background: var(--bg-input);
+        }
+        .line-numbers {
+            width: 40px;
+            padding: 8px 0;
+            text-align: right;
+            font-size: 11px;
+            color: var(--green-dim);
+            border-right: 1px solid var(--border);
+            overflow: hidden;
+            user-select: none;
+            background: var(--bg-panel);
+        }
+        .line-numbers span {
+            display: block;
+            padding: 0 8px 0 0;
+            line-height: 1.6;
+        }
+        .code-editor {
+            flex: 1;
+            padding: 8px 12px;
+            background: transparent;
+            color: var(--green);
+            border: none;
+            outline: none;
+            resize: none;
+            font: inherit;
+            font-size: 13px;
+            line-height: 1.6;
+            tab-size: 2;
+            caret-color: var(--green);
+        }
+        .code-editor::placeholder {
+            color: var(--green-dim);
+        }
+
+        /* ─── OUTPUT PANE ─── */
+        .output-pane {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .output-content {
+            flex: 1;
+            overflow: auto;
+            padding: 12px 16px;
+            background: var(--bg-deep);
+        }
+
+        /* ─── PHASE CONTENT ─── */
+        .phase-content { display: none; }
+        .phase-content.active { display: block; }
+
+        .phase-title {
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            color: var(--green);
+            margin-bottom: 12px;
+            padding-bottom: 6px;
+            border-bottom: 1px solid var(--border);
+            text-shadow: var(--glow);
+        }
+        .phase-subtitle {
+            font-size: 10px;
+            color: var(--green-muted);
+            letter-spacing: 1px;
+            margin-bottom: 10px;
+        }
+
+        .output-pre {
+            font-family: var(--font-mono);
+            font-size: 12px;
+            line-height: 1.6;
+            color: var(--green-soft);
+            white-space: pre;
+            overflow-x: auto;
+        }
+
+        /* Placeholder */
+        .placeholder-msg {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            min-height: 200px;
+            color: var(--green-dim);
+            text-align: center;
+            gap: 8px;
+        }
+        .placeholder-msg .ph-icon {
+            font-size: 36px;
+            opacity: 0.4;
+        }
+        .placeholder-msg p {
+            font-size: 12px;
+            letter-spacing: 1px;
+        }
+
+        /* ─── TOKEN TABLE ─── */
+        .token-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11px;
+        }
+        .token-table th {
+            text-align: left;
+            padding: 6px 10px;
+            color: var(--green);
+            border-bottom: 1px solid var(--border-bright);
+            font-weight: 600;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            font-size: 10px;
+        }
+        .token-table td {
+            padding: 4px 10px;
+            border-bottom: 1px solid var(--border);
+            color: var(--green-text);
+        }
+        .token-table tr:hover td {
+            background: rgba(0,255,65,0.03);
+        }
+        .tok-badge {
+            display: inline-block;
+            padding: 1px 6px;
+            border-radius: 3px;
+            font-size: 9px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+        .tok-keyword  { background: rgba(0,204,204,0.15); color: var(--cyan); border: 1px solid rgba(0,204,204,0.3); }
+        .tok-id       { background: rgba(0,255,65,0.1); color: var(--green); border: 1px solid rgba(0,255,65,0.2); }
+        .tok-number   { background: rgba(255,170,0,0.12); color: var(--amber); border: 1px solid rgba(255,170,0,0.25); }
+        .tok-string   { background: rgba(0,255,65,0.08); color: var(--green-soft); border: 1px solid rgba(0,255,65,0.15); }
+        .tok-delim    { background: rgba(85,102,85,0.2); color: var(--green-muted); border: 1px solid rgba(85,102,85,0.3); }
+        .tok-eof      { background: rgba(85,102,85,0.1); color: var(--gray); border: 1px solid rgba(85,102,85,0.2); }
+        .tok-error    { background: rgba(255,51,51,0.15); color: var(--red); border: 1px solid rgba(255,51,51,0.3); }
+        .tok-value    { font-weight: 500; color: var(--green); }
+
+        /* ─── SEMANTIC CHECKS ─── */
+        .check-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 0;
+            font-size: 12px;
+            color: var(--green-text);
+        }
+        .check-pass { color: var(--green); }
+        .check-fail { color: var(--red-soft); }
+        .check-icon {
+            font-size: 14px;
+            width: 18px;
+            text-align: center;
+        }
+
+        /* ─── OPTIMIZATION ─── */
+        .opt-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+        .opt-stat-card {
+            padding: 10px 12px;
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+        }
+        .opt-stat-label {
+            font-size: 9px;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: var(--green-muted);
+        }
+        .opt-stat-value {
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--green);
+            text-shadow: var(--glow);
+        }
+        .opt-log-section {
+            margin-top: 12px;
+        }
+        .opt-log-title {
+            font-size: 10px;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: var(--green-muted);
+            margin-bottom: 6px;
+        }
+
+        /* Syntax highlighting in TAC/ASM */
+        .hl-keyword   { color: var(--cyan); font-weight: 600; }
+        .hl-temp      { color: var(--amber); }
+        .hl-label     { color: var(--green); font-weight: 600; text-shadow: var(--glow); }
+        .hl-label-ref { color: #66dd99; }
+        .hl-instr     { color: var(--cyan); font-weight: 600; }
+        .hl-reg       { color: var(--amber); }
+        .hl-directive { color: #cc77ff; font-weight: 600; }
+        .hl-comment   { color: var(--gray); font-style: italic; }
+        .hl-error     { color: var(--red); font-weight: 600; }
+        .hl-success   { color: var(--green); font-weight: 600; }
+        .hl-separator { color: var(--green-dim); }
+        .hl-fold      { color: var(--cyan); }
+        .hl-dead      { color: var(--red-soft); }
+        .hl-redundant { color: var(--amber); }
+
+        /* ─── BUTTONS ─── */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 14px;
+            border: 1px solid var(--border-bright);
+            border-radius: var(--radius);
+            background: transparent;
+            color: var(--green-text);
+            font: inherit;
+            font-size: 11px;
+            letter-spacing: 0.5px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .btn:hover {
+            background: var(--green-dim);
+            border-color: var(--green-muted);
+            color: var(--green);
+        }
+        .btn-compile {
+            background: rgba(0,255,65,0.1);
+            border-color: var(--green-muted);
+            color: var(--green);
+            font-weight: 600;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            font-size: 10px;
+        }
+        .btn-compile:hover {
+            background: rgba(0,255,65,0.2);
+            box-shadow: var(--glow-strong);
+        }
+        .btn-compile:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+        .btn-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 24px;
+            height: 24px;
+            border: none;
+            background: transparent;
+            color: var(--green-muted);
+            cursor: pointer;
+            border-radius: 3px;
+            font-size: 13px;
+        }
+        .btn-icon:hover {
+            color: var(--green);
+            background: var(--green-dim);
+        }
+
+        /* ─── DROPDOWN ─── */
+        .dropdown {
+            position: relative;
+        }
+        .dropdown-menu {
+            display: none;
+            position: absolute;
+            top: 100%;
+            right: 0;
+            margin-top: 4px;
+            min-width: 180px;
+            background: var(--bg-panel);
+            border: 1px solid var(--border-bright);
+            border-radius: var(--radius);
+            z-index: 100;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+        }
+        .dropdown-menu.show { display: block; }
+        .dropdown-item {
+            display: block;
+            width: 100%;
+            padding: 8px 14px;
+            border: none;
+            background: none;
+            color: var(--green-text);
+            font: inherit;
+            font-size: 11px;
+            text-align: left;
+            cursor: pointer;
+        }
+        .dropdown-item:hover {
+            background: var(--green-dim);
+            color: var(--green);
+        }
+
+        /* ─── STATUS BAR ─── */
+        .status-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            height: 24px;
+            padding: 0 12px;
+            background: var(--bg-panel);
+            border-top: 1px solid var(--border);
+            font-size: 10px;
+            color: var(--green-muted);
+            letter-spacing: 0.5px;
+        }
+        .status-bar .status-left { display: flex; gap: 12px; }
+        .status-bar .status-right { display: flex; gap: 16px; }
+        .status-success { color: var(--green) !important; }
+        .status-error { color: var(--red-soft) !important; }
+
+        /* ─── ERROR CONSOLE ─── */
+        .error-console {
+            background: var(--bg-panel);
+            border-top: 1px solid var(--border);
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease;
+        }
+        .error-console.show {
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        .error-console-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 6px 12px;
+            cursor: pointer;
+            font-size: 11px;
+            color: var(--green-muted);
+            border-top: 1px solid var(--border);
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+        .error-console-header:hover {
+            color: var(--green);
+            background: var(--green-dim);
+        }
+        .error-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 18px;
+            height: 18px;
+            padding: 0 5px;
+            border-radius: 9px;
+            font-size: 10px;
+            font-weight: 600;
+            background: var(--green-dim);
+            color: var(--green-muted);
+        }
+        .error-badge.has-errors {
+            background: var(--red-dim);
+            color: var(--red);
+        }
+        .error-item {
+            display: flex;
+            gap: 10px;
+            padding: 4px 16px;
+            font-size: 11px;
+            color: var(--red-soft);
+            border-bottom: 1px solid var(--border);
+        }
+        .error-loc {
+            color: var(--amber);
+            white-space: nowrap;
+            min-width: 70px;
+        }
+
+        /* ─── SPINNER ─── */
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .spinner {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border: 2px solid var(--green-dim);
+            border-top-color: var(--green);
+            border-radius: 50%;
+            animation: spin 0.6s linear infinite;
+        }
+
+        /* ─── FLICKER ANIMATION ─── */
+        @keyframes textFlicker {
+            0%, 100% { opacity: 1; }
+            92% { opacity: 1; }
+            93% { opacity: 0.8; }
+            94% { opacity: 1; }
+        }
+        .logo-text { animation: textFlicker 5s infinite; }
+
+        /* ─── RESPONSIVE ─── */
+        @media (max-width: 900px) {
+            .main-area { flex-direction: column; }
+            .editor-pane { width: 100%; height: 40%; min-width: unset; border-right: none; border-bottom: 1px solid var(--border); }
+            .pipeline-bar { overflow-x: auto; }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- ═══ HEADER ═══ -->
+        <header class="header">
+            <div class="header-left">
+                <div class="logo">
+                    <div class="logo-icon"><img src="/static/logo.png" alt="COMPILR Logo"></div>
+                    <span class="logo-text">COMPILR</span>
+                </div>
+                <span class="header-subtitle">Compiler Pipeline IDE</span>
+            </div>
+            <div class="header-right">
+                <div class="dropdown" id="sampleDropdown">
+                    <button class="btn" id="sampleBtn" onclick="toggleSampleMenu()">
+                        ☰ Samples
+                    </button>
+                    <div class="dropdown-menu" id="sampleMenu"></div>
+                </div>
+                <button class="btn btn-compile" id="compileBtn" onclick="compile()">
+                    ▶ COMPILE
+                </button>
+            </div>
+        </header>
+
+        <!-- ═══ PIPELINE PROGRESS BAR ═══ -->
+        <div class="pipeline-bar" id="pipelineBar">
+            <div class="pipeline-stage active" data-phase="lexical" onclick="switchPhase('lexical')">
+                <span class="stage-num">1</span> Lexical Analysis
+                <span class="stage-status" id="status-lexical"></span>
+            </div>
+            <span class="pipeline-arrow">→</span>
+            <div class="pipeline-stage" data-phase="syntax" onclick="switchPhase('syntax')">
+                <span class="stage-num">2</span> Syntax Analysis
+                <span class="stage-status" id="status-syntax"></span>
+            </div>
+            <span class="pipeline-arrow">→</span>
+            <div class="pipeline-stage" data-phase="semantic" onclick="switchPhase('semantic')">
+                <span class="stage-num">3</span> Semantic Analysis
+                <span class="stage-status" id="status-semantic"></span>
+            </div>
+            <span class="pipeline-arrow">→</span>
+            <div class="pipeline-stage" data-phase="icg" onclick="switchPhase('icg')">
+                <span class="stage-num">4</span> IR Generation
+                <span class="stage-status" id="status-icg"></span>
+            </div>
+            <span class="pipeline-arrow">→</span>
+            <div class="pipeline-stage" data-phase="optimization" onclick="switchPhase('optimization')">
+                <span class="stage-num">5</span> Optimization
+                <span class="stage-status" id="status-optimization"></span>
+            </div>
+            <span class="pipeline-arrow">→</span>
+            <div class="pipeline-stage" data-phase="codegen" onclick="switchPhase('codegen')">
+                <span class="stage-num">6</span> Code Generation
+                <span class="stage-status" id="status-codegen"></span>
+            </div>
+            <span class="pipeline-arrow">→</span>
+            <div class="pipeline-stage" data-phase="listing" onclick="switchPhase('listing')">
+                <span class="stage-num">7</span> Listing
+                <span class="stage-status" id="status-listing"></span>
+            </div>
+        </div>
+
+        <!-- ═══ MAIN AREA ═══ -->
+        <div class="main-area">
+            <!-- ─── SOURCE EDITOR ─── -->
+            <section class="editor-pane">
+                <div class="pane-header">
+                    <span>▸ Source Code</span>
+                    <div class="pane-header-actions">
+                        <button class="btn-icon" title="Clear" onclick="clearEditor()">✕</button>
+                    </div>
+                </div>
+                <div class="editor-wrapper">
+                    <div class="line-numbers" id="lineNumbers"></div>
+                    <textarea class="code-editor" id="codeEditor" spellcheck="false"
+                        placeholder="! Write your program here...&#10;program hello;&#10;begin&#10;  write('Hello, World!')&#10;end."></textarea>
+                </div>
+            </section>
+
+            <!-- ─── OUTPUT PANE ─── -->
+            <section class="output-pane">
+                <div class="pane-header">
+                    <span id="phaseLabel">▸ Phase 1 — Lexical Analysis</span>
+                </div>
+                <div class="output-content" id="outputContent">
+                    <!-- Phase 1: Lexical Analysis -->
+                    <div class="phase-content active" id="phase-lexical">
+                        <div class="placeholder-msg">
+                            <div class="ph-icon">▶</div>
+                            <p>Write code and click <strong>COMPILE</strong></p>
+                            <p style="font-size:10px;color:var(--gray)">Or load a sample program</p>
+                        </div>
+                    </div>
+
+                    <!-- Phase 2: Syntax Analysis -->
+                    <div class="phase-content" id="phase-syntax">
+                        <div class="placeholder-msg">
+                            <div class="ph-icon">⊞</div>
+                            <p>Abstract Syntax Tree will appear here</p>
+                        </div>
+                    </div>
+
+                    <!-- Phase 3: Semantic Analysis -->
+                    <div class="phase-content" id="phase-semantic">
+                        <div class="placeholder-msg">
+                            <div class="ph-icon">✓</div>
+                            <p>Semantic validation results will appear here</p>
+                        </div>
+                    </div>
+
+                    <!-- Phase 4: ICG -->
+                    <div class="phase-content" id="phase-icg">
+                        <div class="placeholder-msg">
+                            <div class="ph-icon">≡</div>
+                            <p>Three-Address Code will appear here</p>
+                        </div>
+                    </div>
+
+                    <!-- Phase 5: Optimization -->
+                    <div class="phase-content" id="phase-optimization">
+                        <div class="placeholder-msg">
+                            <div class="ph-icon">⚡</div>
+                            <p>Optimization results will appear here</p>
+                        </div>
+                    </div>
+
+                    <!-- Phase 6: Code Generation -->
+                    <div class="phase-content" id="phase-codegen">
+                        <div class="placeholder-msg">
+                            <div class="ph-icon">▦</div>
+                            <p>Target assembly code will appear here</p>
+                        </div>
+                    </div>
+
+                    <!-- Phase 7: Listing -->
+                    <div class="phase-content" id="phase-listing">
+                        <div class="placeholder-msg">
+                            <div class="ph-icon">📋</div>
+                            <p>Source listing with errors will appear here</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- ═══ ERROR CONSOLE ═══ -->
+        <div class="error-console-header" onclick="toggleErrorConsole()">
+            <span>⚠ ERRORS &amp; DIAGNOSTICS</span>
+            <span class="error-badge" id="errorBadge">0</span>
+        </div>
+        <div class="error-console" id="errorConsole"></div>
+
+        <!-- ═══ STATUS BAR ═══ -->
+        <div class="status-bar">
+            <div class="status-left">
+                <span id="statusText">Ready</span>
+            </div>
+            <div class="status-right">
+                <span id="errorCount">0 errors</span>
+                <span id="tokenCount">0 tokens</span>
+                <span>Ctrl+Enter to compile</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ── Sample Programs ──
+        const samples = {{ samples | safe }};
+        const phaseLabels = {
+            lexical:      'Phase 1 — Lexical Analysis (Scanner)',
+            syntax:       'Phase 2 — Syntax Analysis (Parser)',
+            semantic:     'Phase 3 — Semantic Analysis',
+            icg:          'Phase 4 — Intermediate Code Generation (TAC)',
+            optimization: 'Phase 5 — Optimization',
+            codegen:      'Phase 6 — Final Code Generation (x86 Assembly)',
+            listing:      'Phase 7 — Source Listing & Error Report'
+        };
+
+        // Populate sample menu
+        const sampleMenu = document.getElementById('sampleMenu');
+        Object.keys(samples).forEach(name => {
+            const item = document.createElement('button');
+            item.className = 'dropdown-item';
+            item.textContent = name;
+            item.onclick = () => loadSample(name);
+            sampleMenu.appendChild(item);
+        });
+
+        function loadSample(name) {
+            document.getElementById('codeEditor').value = samples[name];
+            updateLineNumbers();
+            toggleSampleMenu();
+        }
+
+        function toggleSampleMenu() {
+            sampleMenu.classList.toggle('show');
+        }
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('#sampleDropdown')) sampleMenu.classList.remove('show');
+        });
+
+        // ── Editor ──
+        const editor = document.getElementById('codeEditor');
+        const lineNumbers = document.getElementById('lineNumbers');
+
+        function updateLineNumbers() {
+            const lines = editor.value.split('\n');
+            lineNumbers.innerHTML = lines.map((_, i) => `<span>${i + 1}</span>`).join('');
+        }
+        editor.addEventListener('input', updateLineNumbers);
+        editor.addEventListener('scroll', () => { lineNumbers.scrollTop = editor.scrollTop; });
+        editor.addEventListener('keydown', (e) => {
+            if (e.key === 'Tab') {
+                e.preventDefault();
+                const s = editor.selectionStart, end = editor.selectionEnd;
+                editor.value = editor.value.substring(0, s) + '  ' + editor.value.substring(end);
+                editor.selectionStart = editor.selectionEnd = s + 2;
+                updateLineNumbers();
+            }
+        });
+        function clearEditor() { editor.value = ''; updateLineNumbers(); resetOutput(); }
+        updateLineNumbers();
+
+        // ── Phase Switching ──
+        function switchPhase(phase) {
+            document.querySelectorAll('.pipeline-stage').forEach(s => s.classList.remove('active'));
+            document.querySelector(`.pipeline-stage[data-phase="${phase}"]`).classList.add('active');
+            document.querySelectorAll('.phase-content').forEach(c => c.classList.remove('active'));
+            document.getElementById(`phase-${phase}`).classList.add('active');
+            document.getElementById('phaseLabel').textContent = '▸ ' + phaseLabels[phase];
+        }
+
+        // ── Compilation ──
+        async function compile() {
+            const source = editor.value;
+            if (!source.trim()) { showStatus('No source code', 'error'); return; }
+
+            const btn = document.getElementById('compileBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span> COMPILING...';
+            showStatus('Compiling...', '');
+
+            // Reset pipeline statuses
+            document.querySelectorAll('.pipeline-stage').forEach(s => {
+                s.classList.remove('status-success', 'status-error', 'status-skipped');
+                s.querySelector('.stage-status').textContent = '';
+            });
+
+            try {
+                const response = await fetch('/compile', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ source })
+                });
+                const data = await response.json();
+                displayResults(data);
+            } catch (error) {
+                showStatus('Compilation failed: ' + error.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '▶ COMPILE';
+            }
+        }
+
+        function displayResults(data) {
+            const ps = data.phase_status || {};
+            const statusIcons = { success: '✓', error: '✗', skipped: '—', pending: '' };
+
+            // Update pipeline bar statuses
+            Object.keys(ps).forEach(phase => {
+                const el = document.querySelector(`.pipeline-stage[data-phase="${phase}"]`);
+                if (!el) return;
+                el.classList.remove('status-success', 'status-error', 'status-skipped');
+                if (ps[phase] !== 'pending') el.classList.add('status-' + ps[phase]);
+                el.querySelector('.stage-status').textContent = statusIcons[ps[phase]] || '';
+            });
+
+            // ── Phase 1: Lexical Analysis — Token Table ──
+            if (data.tokens && data.tokens.length > 0) {
+                let html = '<div class="phase-title">Token Stream</div>';
+                html += '<div class="phase-subtitle">Output of lexical analysis — each lexeme mapped to a token type</div>';
+                html += '<div style="overflow-x:auto"><table class="token-table"><thead><tr>';
+                html += '<th>Token Type</th><th>Lexeme</th><th>Line</th><th>Col</th></tr></thead><tbody>';
+                data.tokens.forEach(t => {
+                    const cls = tokClass(t.type);
+                    const val = t.type === 'STRING' ? `'${esc(t.value)}'` : esc(t.value);
+                    html += `<tr><td><span class="tok-badge ${cls}">${t.type}</span></td>`;
+                    html += `<td class="tok-value">${val}</td><td>${t.line}</td><td>${t.column}</td></tr>`;
+                });
+                html += '</tbody></table></div>';
+                if (data.token_summary) {
+                    html += `<div style="margin-top:16px"><div class="phase-subtitle">Token Summary</div>`;
+                    html += `<pre class="output-pre">${esc(data.token_summary)}</pre></div>`;
+                }
+                document.getElementById('phase-lexical').innerHTML = html;
+            }
+
+            // ── Phase 2: Syntax Analysis — AST ──
+            if (data.ast_display) {
+                let html = '<div class="phase-title">Abstract Syntax Tree (AST)</div>';
+                html += '<div class="phase-subtitle">Parse tree produced by recursive descent parser</div>';
+                html += `<pre class="output-pre">${esc(data.ast_display)}</pre>`;
+                document.getElementById('phase-syntax').innerHTML = html;
+            } else if (data.ast) {
+                let html = '<div class="phase-title">Abstract Syntax Tree (AST)</div>';
+                html += `<pre class="output-pre">${esc(JSON.stringify(data.ast, null, 2))}</pre>`;
+                document.getElementById('phase-syntax').innerHTML = html;
+            }
+
+            // ── Phase 3: Semantic Analysis ──
+            {
+                let html = '<div class="phase-title">Semantic Analysis</div>';
+                html += '<div class="phase-subtitle">Scope checking, type checking, and declaration validation</div>';
+
+                // Symbol table
+                if (data.symbol_table) {
+                    html += '<div style="margin-bottom:16px"><div class="opt-log-title">Symbol Table</div>';
+                    html += `<pre class="output-pre">${esc(data.symbol_table)}</pre></div>`;
+                }
+
+                // Semantic checks
+                if (data.semantic_info) {
+                    html += '<div class="opt-log-title">Validation Results</div>';
+                    const lines = data.semantic_info.split('\n');
+                    lines.forEach(line => {
+                        if (line.startsWith('✓')) {
+                            html += `<div class="check-item check-pass"><span class="check-icon">✓</span>${esc(line.substring(2))}</div>`;
+                        } else if (line.includes('Error') || line.includes('Semantic:')) {
+                            html += `<div class="check-item check-fail"><span class="check-icon">✗</span>${esc(line)}</div>`;
+                        } else if (line.trim()) {
+                            html += `<div class="check-item"><span class="check-icon">·</span>${esc(line)}</div>`;
+                        }
+                    });
+                } else if (ps.semantic === 'skipped') {
+                    html += '<div class="check-item" style="color:var(--gray)"><span class="check-icon">—</span>Skipped due to errors in previous phase</div>';
+                }
+                document.getElementById('phase-semantic').innerHTML = html;
+            }
+
+            // ── Phase 4: Intermediate Code Generation ──
+            if (data.tac) {
+                let html = '<div class="phase-title">Three-Address Code (TAC)</div>';
+                html += '<div class="phase-subtitle">Intermediate representation — raw unoptimized TAC</div>';
+                html += `<pre class="output-pre">${fmtTAC(data.tac)}</pre>`;
+                document.getElementById('phase-icg').innerHTML = html;
+            } else if (ps.icg === 'skipped') {
+                document.getElementById('phase-icg').innerHTML =
+                    '<div class="phase-title">Three-Address Code (TAC)</div>' +
+                    '<div class="check-item" style="color:var(--gray)"><span class="check-icon">—</span>Skipped due to errors in previous phase</div>';
+            }
+
+            // ── Phase 5: Optimization ──
+            {
+                let html = '<div class="phase-title">Optimization</div>';
+                html += '<div class="phase-subtitle">Constant folding · Dead code elimination · Redundant assignment removal</div>';
+
+                if (data.optimization_stats && Object.keys(data.optimization_stats).length > 0) {
+                    const s = data.optimization_stats;
+                    html += '<div class="opt-stats">';
+                    html += statCard('Constant Folds', s.constant_folds || 0);
+                    html += statCard('Dead Code Removed', s.dead_code_removed || 0);
+                    html += statCard('Redundant Removed', s.redundant_removed || 0);
+                    html += statCard('Before', s.total_before || 0);
+                    html += statCard('After', s.total_after || 0);
+                    html += statCard('Eliminated', (s.total_before || 0) - (s.total_after || 0));
+                    html += '</div>';
+                }
+
+                if (data.optimization_log) {
+                    html += '<div class="opt-log-section"><div class="opt-log-title">Optimization Log</div>';
+                    html += `<pre class="output-pre">${fmtOptLog(data.optimization_log)}</pre></div>`;
+                }
+
+                if (data.optimized_tac) {
+                    html += '<div class="opt-log-section"><div class="opt-log-title">Optimized TAC</div>';
+                    html += `<pre class="output-pre">${fmtTAC(data.optimized_tac)}</pre></div>`;
+                } else if (ps.optimization === 'skipped') {
+                    html += '<div class="check-item" style="color:var(--gray)"><span class="check-icon">—</span>Skipped due to errors in previous phase</div>';
+                }
+                document.getElementById('phase-optimization').innerHTML = html;
+            }
+
+            // ── Phase 6: Code Generation ──
+            if (data.assembly) {
+                let html = '<div class="phase-title">Target Code — x86 Assembly</div>';
+                html += '<div class="phase-subtitle">Generated from optimized TAC — 32-bit x86 (NASM syntax)</div>';
+                html += `<pre class="output-pre">${fmtASM(data.assembly)}</pre>`;
+                document.getElementById('phase-codegen').innerHTML = html;
+            } else if (ps.codegen === 'skipped') {
+                document.getElementById('phase-codegen').innerHTML =
+                    '<div class="phase-title">Target Code — x86 Assembly</div>' +
+                    '<div class="check-item" style="color:var(--gray)"><span class="check-icon">—</span>Skipped due to errors in previous phase</div>';
+            }
+
+            // ── Phase 7: Listing ──
+            if (data.listing) {
+                let html = '<div class="phase-title">Source Listing & Error Report</div>';
+                html += '<div class="phase-subtitle">Numbered source with interleaved error messages</div>';
+                html += `<pre class="output-pre">${fmtListing(data.listing)}</pre>`;
+                document.getElementById('phase-listing').innerHTML = html;
+            }
+
+            // ── Errors ──
+            const errors = data.errors || [];
+            const errBadge = document.getElementById('errorBadge');
+            errBadge.textContent = errors.length;
+            errBadge.className = 'error-badge' + (errors.length > 0 ? ' has-errors' : '');
+            document.getElementById('errorCount').textContent = `${errors.length} error${errors.length !== 1 ? 's' : ''}`;
+            document.getElementById('tokenCount').textContent = `${(data.tokens || []).length} tokens`;
+
+            const errConsole = document.getElementById('errorConsole');
+            if (errors.length > 0) {
+                let eh = '';
+                errors.forEach(e => {
+                    eh += `<div class="error-item"><span class="error-loc">Line ${e.line}${e.column ? ':' + e.column : ''}</span>`;
+                    eh += `<span>${esc(e.message)}</span></div>`;
+                });
+                errConsole.innerHTML = eh;
+                errConsole.classList.add('show');
+                showStatus(`Compilation finished with ${errors.length} error(s)`, 'error');
+            } else {
+                errConsole.innerHTML = '';
+                errConsole.classList.remove('show');
+                showStatus('Compilation successful — 0 errors', 'success');
+            }
+
+            // Auto-switch to first phase
+            switchPhase('lexical');
+        }
+
+        function resetOutput() {
+            const phases = ['lexical', 'syntax', 'semantic', 'icg', 'optimization', 'codegen', 'listing'];
+            const icons = ['▶', '⊞', '✓', '≡', '⚡', '▦', '📋'];
+            const msgs = ['Token stream', 'AST / Parse tree', 'Semantic validation', 'Three-Address Code', 'Optimization results', 'Target assembly', 'Source listing'];
+            phases.forEach((p, i) => {
+                document.getElementById(`phase-${p}`).innerHTML =
+                    `<div class="placeholder-msg"><div class="ph-icon">${icons[i]}</div><p>${msgs[i]} will appear here</p></div>`;
+            });
+            document.querySelectorAll('.pipeline-stage').forEach(s => {
+                s.classList.remove('status-success', 'status-error', 'status-skipped');
+                s.querySelector('.stage-status').textContent = '';
+            });
+            document.getElementById('errorBadge').textContent = '0';
+            document.getElementById('errorBadge').className = 'error-badge';
+            document.getElementById('errorCount').textContent = '0 errors';
+            document.getElementById('tokenCount').textContent = '0 tokens';
+            document.getElementById('errorConsole').classList.remove('show');
+            document.getElementById('errorConsole').innerHTML = '';
+            showStatus('Ready', '');
+        }
+
+        // ── Helpers ──
+        function tokClass(t) {
+            return { RESERVED_WORD:'tok-keyword', IDENTIFIER:'tok-id', INTEGER:'tok-number',
+                     STRING:'tok-string', DELIMITER:'tok-delim', COMPOUND_SYMBOL:'tok-delim',
+                     EOF:'tok-eof', ERROR:'tok-error' }[t] || '';
+        }
+        function statCard(label, val) {
+            return `<div class="opt-stat-card"><div class="opt-stat-label">${label}</div><div class="opt-stat-value">${val}</div></div>`;
+        }
+        function esc(s) {
+            if (!s) return '';
+            return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+        }
+        function fmtTAC(tac) {
+            return tac.split('\n').map(l => {
+                let e = esc(l);
+                if (e.match(/^[A-Za-z_]\w*:$/)) return `<span class="hl-label">${e}</span>`;
+                if (e.match(/^---/)) return `<span class="hl-label">${e}</span>`;
+                e = e.replace(/\b(goto|if|ifFalse|call|param|return|read|write|end)\b/g, '<span class="hl-keyword">$1</span>');
+                e = e.replace(/\b(t\d+)\b/g, '<span class="hl-temp">$1</span>');
+                e = e.replace(/\b(L\d+)\b/g, '<span class="hl-label-ref">$1</span>');
+                return e;
+            }).join('\n');
+        }
+        function fmtASM(asm) {
+            return asm.split('\n').map(l => {
+                let e = esc(l);
+                if (e.includes(';')) {
+                    const p = e.indexOf(';');
+                    e = e.substring(0, p) + '<span class="hl-comment">' + e.substring(p) + '</span>';
+                }
+                if (e.match(/^[A-Za-z_]\w*:/)) return `<span class="hl-label">${e}</span>`;
+                e = e.replace(/\b(MOV|ADD|SUB|IMUL|IDIV|CMP|JMP|JE|JNE|JL|JG|JLE|JGE|PUSH|POP|CALL|RET|INT|CDQ|AND|OR|NOT|NEG|SHL|LEA|XOR)\b/g, '<span class="hl-instr">$1</span>');
+                e = e.replace(/\b(EAX|EBX|ECX|EDX|ESP|EBP|ESI|EDI)\b/g, '<span class="hl-reg">$1</span>');
+                e = e.replace(/\b(section|global|DB)\b/g, '<span class="hl-directive">$1</span>');
+                return e;
+            }).join('\n');
+        }
+        function fmtListing(listing) {
+            return listing.split('\n').map(l => {
+                let e = esc(l);
+                if (e.includes('*** ERROR')) return `<span class="hl-error">${e}</span>`;
+                if (e.includes('===')) return `<span class="hl-separator">${e}</span>`;
+                if (e.includes('successful') || e.includes('no errors')) return `<span class="hl-success">${e}</span>`;
+                if (e.includes('error(s)')) return `<span class="hl-error">${e}</span>`;
+                return e;
+            }).join('\n');
+        }
+        function fmtOptLog(log) {
+            return log.split('\n').map(l => {
+                let e = esc(l);
+                if (e.startsWith('[FOLD'))      return `<span class="hl-fold">${e}</span>`;
+                if (e.startsWith('[DEAD'))      return `<span class="hl-dead">${e}</span>`;
+                if (e.startsWith('[REDUNDANT')) return `<span class="hl-redundant">${e}</span>`;
+                if (e.includes('═══'))          return `<span class="hl-label">${e}</span>`;
+                return e;
+            }).join('\n');
+        }
+
+        function showStatus(msg, type) {
+            const el = document.getElementById('statusText');
+            el.textContent = msg;
+            el.className = type ? 'status-' + type : '';
+        }
+        function toggleErrorConsole() {
+            document.getElementById('errorConsole').classList.toggle('show');
+        }
+
+        // Keyboard shortcut
+        document.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); compile(); }
+        });
+    </script>
+</body>
+</html>
