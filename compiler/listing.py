@@ -59,6 +59,20 @@ class ListingGenerator:
                     col_info = f", col {col}" if col else ""
                     output.append(f"  {'':>{line_width}} | *** ERROR (line {i}{col_info}): {msg}")
 
+        # Errors whose line falls outside the source (e.g. EOF errors reported
+        # past the last line) would otherwise be counted but never shown.
+        shown_lines = set(range(1, len(lines) + 1)) | {0}
+        orphan_lines = sorted(k for k in errors_by_line if k not in shown_lines)
+        if orphan_lines:
+            for line_num in orphan_lines:
+                for err in errors_by_line[line_num]:
+                    col = err.get('column', '')
+                    msg = err.get('message', 'Unknown error')
+                    col_info = f", col {col}" if col else ""
+                    output.append(
+                        f"  {'':>{line_width}} | *** ERROR (line {line_num}{col_info}): {msg}"
+                    )
+
         output.append("")
         output.append("=" * 70)
 

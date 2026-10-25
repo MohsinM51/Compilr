@@ -196,7 +196,7 @@ class CodeGenerator:
             reg.contents = instr.result
             self.free_register(reg)
 
-        elif op in ('+', '-', '*', '/'):
+        elif op in ('+', '-', '*', '/', 'mod'):
             self.gen_arithmetic(instr)
 
         elif op in ('<', '>', '==', '!=', '<=', '>='):
@@ -352,12 +352,19 @@ class CodeGenerator:
         op_name = {'+': 'ADD', '-': 'SUB', '*': 'IMUL', '/': 'DIV'}
         self.emit_comment(f"{instr.result} = {instr.arg1} {instr.op} {instr.arg2}")
 
-        if instr.op == '/':
+        if instr.op in ('/', 'mod'):
+            # IDIV uses EAX (dividend) and EDX (sign-extension/remainder),
+            # so the divisor must live in a different register (EBX) — never
+            # EAX or EDX, or it would clobber the dividend.
             self.emit(f"    MOV     EAX, {src1}")
             self.emit(f"    CDQ                     ; sign-extend EAX into EDX:EAX")
-            self.emit(f"    MOV     {reg.name}, {src2}")
-            self.emit(f"    IDIV    {reg.name}      ; EAX = quotient")
-            self.emit(f"    MOV     {dst}, EAX")
+            self.emit(f"    MOV     EBX, {src2}")
+            if instr.op == '/':
+                self.emit(f"    IDIV    EBX             ; EAX = quotient")
+                self.emit(f"    MOV     {dst}, EAX")
+            else:
+                self.emit(f"    IDIV    EBX             ; EDX = remainder")
+                self.emit(f"    MOV     {dst}, EDX")
         elif instr.op == '*':
             self.emit(f"    MOV     {reg.name}, {src1}")
             self.emit(f"    IMUL    {reg.name}, {src2}")

@@ -81,6 +81,19 @@ class TACOptimizer:
         except (ValueError, TypeError):
             return False
 
+    @staticmethod
+    def _trunc_div(a, b):
+        """Integer division truncating toward zero, matching x86 IDIV
+        (Python's // floors, which differs for negative operands)."""
+        q = abs(a) // abs(b)
+        return -q if (a < 0) != (b < 0) else q
+
+    @staticmethod
+    def _trunc_mod(a, b):
+        """Remainder consistent with _trunc_div / IDIV: the sign of the
+        result follows the dividend (Python's % follows the divisor)."""
+        return a - b * TACOptimizer._trunc_div(a, b)
+
     def _constant_folding(self, instructions):
         """
         Pass 1: Constant Folding
@@ -91,7 +104,7 @@ class TACOptimizer:
         folded_values = {}  # Track folded constants: temp -> value
 
         for instr in instructions:
-            if instr.op in ('+', '-', '*', '/') and \
+            if instr.op in ('+', '-', '*', '/', 'mod') and \
                self._is_constant(instr.arg1) and self._is_constant(instr.arg2):
                 a = int(str(instr.arg1))
                 b = int(str(instr.arg2))
@@ -104,7 +117,13 @@ class TACOptimizer:
                         val = a * b
                     elif instr.op == '/':
                         if b != 0:
-                            val = a // b
+                            val = self._trunc_div(a, b)
+                        else:
+                            result.append(instr)
+                            continue
+                    elif instr.op == 'mod':
+                        if b != 0:
+                            val = self._trunc_mod(a, b)
                         else:
                             result.append(instr)
                             continue
@@ -143,7 +162,7 @@ class TACOptimizer:
                    instr.op not in ('label', 'proc_begin', 'proc_end',
                                      'program_begin', 'program_end', 'call'):
                     new_arg1 = folded_values[str(instr.arg1)]
-                    if instr.op in ('+', '-', '*', '/') or instr.op == 'assign':
+                    if instr.op in ('+', '-', '*', '/', 'mod') or instr.op == 'assign':
                         new_instr = TACInstruction(
                             instr.op, arg1=new_arg1, arg2=instr.arg2,
                             result=instr.result, label=instr.label
@@ -151,7 +170,7 @@ class TACOptimizer:
                         changed = True
 
                 if instr.arg2 and str(instr.arg2) in folded_values and \
-                   instr.op in ('+', '-', '*', '/'):
+                   instr.op in ('+', '-', '*', '/', 'mod'):
                     new_arg2 = folded_values[str(instr.arg2)]
                     new_instr = TACInstruction(
                         new_instr.op, arg1=new_instr.arg1, arg2=new_arg2,
@@ -160,7 +179,7 @@ class TACOptimizer:
                     changed = True
 
                 # If after propagation both are constants, fold again
-                if changed and new_instr.op in ('+', '-', '*', '/') and \
+                if changed and new_instr.op in ('+', '-', '*', '/', 'mod') and \
                    self._is_constant(new_instr.arg1) and self._is_constant(new_instr.arg2):
                     a = int(str(new_instr.arg1))
                     b = int(str(new_instr.arg2))
@@ -172,7 +191,9 @@ class TACOptimizer:
                         elif new_instr.op == '*':
                             val = a * b
                         elif new_instr.op == '/' and b != 0:
-                            val = a // b
+                            val = self._trunc_div(a, b)
+                        elif new_instr.op == 'mod' and b != 0:
+                            val = self._trunc_mod(a, b)
                         else:
                             result.append(new_instr)
                             continue
@@ -240,9 +261,9 @@ class TACOptimizer:
 
         result = []
         for instr in instructions:
-            # Only eliminate temp assignments (t1, t2...) that are never used
+            # Only eliminate temp assignments (_t1, _t2...) that are never used
             if instr.op == 'assign' and instr.result and \
-               instr.result.startswith('t') and instr.result[1:].isdigit():
+               instr.result.startswith('_t') and instr.result[2:].isdigit():
                 if instr.result not in used:
                     self.log.append(
                         f"[DEAD] Removed dead assignment: {instr.result} = {instr.arg1}"
@@ -251,10 +272,10 @@ class TACOptimizer:
                     continue
 
             # Also eliminate dead binary ops to unused temps
-            if instr.op in ('+', '-', '*', '/', 'negate', 'not',
+            if instr.op in ('+', '-', '*', '/', 'mod', 'negate', 'not',
                             '<', '>', '==', '!=', '<=', '>=', 'and', 'or'):
-                if instr.result and instr.result.startswith('t') and \
-                   instr.result[1:].isdigit() and instr.result not in used:
+                if instr.result and instr.result.startswith('_t') and \
+                   instr.result[2:].isdigit() and instr.result not in used:
                     self.log.append(
                         f"[DEAD] Removed dead computation: {instr.result} = ..."
                     )

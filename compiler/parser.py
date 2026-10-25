@@ -64,12 +64,17 @@ class Parser:
             self.pos += 1
         return token
 
-    def error(self, message):
-        """Record a parse error and continue."""
+    def error(self, message, line=None, column=None):
+        """Record a parse error and continue.
+
+        By default the error is anchored at the current token; pass explicit
+        line/column for checks that fire after the offending token has already
+        been consumed (e.g. duplicate declarations).
+        """
         tok = self.current_token
         err = {
-            'line': tok.line,
-            'column': tok.column,
+            'line': tok.line if line is None else line,
+            'column': tok.column if column is None else column,
             'message': message
         }
         self.errors.append(err)
@@ -157,6 +162,7 @@ class Parser:
             # Can have multiple declarations after a single VAR
             while True:
                 line = self.current_token.line
+                col = self.current_token.column
                 names = self.parse_identifier_list()
                 self.expect(TokenType.DELIMITER, ':')
                 var_type = self.parse_type()
@@ -170,7 +176,8 @@ class Parser:
                         array_size=var_type.array_size
                     )
                     if is_dup:
-                        self.error(f"Duplicate declaration of '{n}' in this scope")
+                        self.error(f"Duplicate declaration of '{n}' in this scope",
+                                   line=line, column=col)
 
                 declarations.append(VarDeclNode(names, var_type, line))
                 self.expect(TokenType.DELIMITER, ';')
@@ -249,13 +256,16 @@ class Parser:
 
         # Register parameters in new scope
         for param in params:
+            ptype = param.param_type
             for pname in param.names:
                 _, is_dup = self.symbol_table.define(
                     pname, 'parameter',
-                    data_type=param.param_type.base_type if param.param_type else None
+                    data_type=ptype.base_type if ptype else None,
+                    is_array=ptype.is_array if ptype else False,
+                    array_size=ptype.array_size if ptype else None
                 )
                 if is_dup:
-                    self.error(f"Duplicate parameter '{pname}'")
+                    self.error(f"Duplicate parameter '{pname}'", line=param.line)
 
         declarations = self.parse_declarations()
         body = self.parse_compound_statement()
@@ -289,7 +299,7 @@ class Parser:
                 params=params
             )
             if is_dup:
-                self.error(f"Duplicate declaration of function '{name}'")
+                self.error(f"Duplicate declaration of function '{name}'", line=line)
 
             self.expect(TokenType.DELIMITER, ';')
             return ('function', name, params, ret_type, line)
@@ -306,7 +316,7 @@ class Parser:
                 params=params
             )
             if is_dup:
-                self.error(f"Duplicate declaration of procedure '{name}'")
+                self.error(f"Duplicate declaration of procedure '{name}'", line=line)
 
             self.expect(TokenType.DELIMITER, ';')
             return ('procedure', name, params, None, line)
@@ -626,7 +636,7 @@ class Parser:
         line = self.current_token.line
         left = self.parse_factor()
 
-        mulops = {'*', '/', 'and'}
+        mulops = {'*', '/', 'div', 'mod', 'and'}
         while self.current_token.value in mulops:
             op = self.advance().value
             right = self.parse_factor()

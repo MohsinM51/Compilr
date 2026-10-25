@@ -85,35 +85,35 @@ class TestValidSamples:
     """All valid sample programs should compile with zero errors."""
 
     def test_hello(self):
-        source = load_sample('hello.src')
+        source = load_sample('valid_hello.src')
         errors, has_tac, has_asm = compile_full(source)
         assert len(errors) == 0, f"Expected 0 errors, got {errors}"
         assert has_tac, "Should produce TAC"
         assert has_asm, "Should produce assembly"
 
     def test_factorial(self):
-        source = load_sample('factorial.src')
+        source = load_sample('valid_factorial.src')
         errors, has_tac, has_asm = compile_full(source)
         assert len(errors) == 0, f"Expected 0 errors, got {errors}"
         assert has_tac
         assert has_asm
 
     def test_fibonacci(self):
-        source = load_sample('fibonacci.src')
+        source = load_sample('valid_fibonacci.src')
         errors, has_tac, has_asm = compile_full(source)
         assert len(errors) == 0, f"Expected 0 errors, got {errors}"
         assert has_tac
         assert has_asm
 
     def test_gcd(self):
-        source = load_sample('gcd.src')
+        source = load_sample('valid_gcd.src')
         errors, has_tac, has_asm = compile_full(source)
         assert len(errors) == 0, f"Expected 0 errors, got {errors}"
         assert has_tac
         assert has_asm
 
     def test_arrays(self):
-        source = load_sample('arrays.src')
+        source = load_sample('valid_arrays.src')
         errors, has_tac, has_asm = compile_full(source)
         assert len(errors) == 0, f"Expected 0 errors, got {errors}"
         assert has_tac
@@ -125,22 +125,22 @@ class TestValidSamples:
 # ═══════════════════════════════════════════════════════════
 
 class TestErrorSample:
-    """The errors.src sample should produce errors and NO code gen."""
+    """The err_semantic.src sample should produce errors and NO code gen."""
 
     def test_errors_src_has_errors(self):
-        source = load_sample('errors.src')
+        source = load_sample('err_semantic.src')
         errors, has_tac, has_asm = compile_full(source)
-        assert len(errors) > 0, "errors.src should produce errors"
+        assert len(errors) > 0, "err_semantic.src should produce errors"
 
     def test_errors_src_no_tac(self):
-        source = load_sample('errors.src')
+        source = load_sample('err_semantic.src')
         errors, has_tac, has_asm = compile_full(source)
-        assert not has_tac, "errors.src should NOT produce TAC"
+        assert not has_tac, "err_semantic.src should NOT produce TAC"
 
     def test_errors_src_no_asm(self):
-        source = load_sample('errors.src')
+        source = load_sample('err_semantic.src')
         errors, has_tac, has_asm = compile_full(source)
-        assert not has_asm, "errors.src should NOT produce assembly"
+        assert not has_asm, "err_semantic.src should NOT produce assembly"
 
 
 # ═══════════════════════════════════════════════════════════
@@ -367,6 +367,45 @@ end.
         errors, _, _ = compile_full(source)
         assert any("Duplicate" in e['message'] for e in errors)
 
+    def test_array_parameter_is_indexable(self):
+        # An array parameter must be usable with an index inside the body.
+        source = """program p;
+procedure q(a : array[5] of integer);
+begin
+  a[0] := 1
+end;
+begin
+end.
+"""
+        errors, _, _ = compile_full(source)
+        assert len(errors) == 0, f"Expected 0 errors, got {errors}"
+
+    def test_scalar_parameter_not_indexable(self):
+        source = """program p;
+procedure q(a : integer);
+begin
+  a[0] := 1
+end;
+begin
+end.
+"""
+        errors, _, _ = compile_full(source)
+        assert any("not an array" in e['message'] for e in errors)
+
+    def test_duplicate_declaration_location(self):
+        # The duplicate must be reported on its own line, not the following ';'.
+        source = """program p;
+var x : integer;
+var x : integer;
+begin
+  x := 1
+end.
+"""
+        errors, _, _ = compile_full(source)
+        dups = [e for e in errors if "Duplicate declaration of 'x'" in e['message']]
+        assert dups, "duplicate not detected"
+        assert dups[0]['line'] == 3, f"expected line 3, got {dups[0]['line']}"
+
     def test_undeclared_in_read(self):
         source = """program test;
 begin
@@ -506,6 +545,82 @@ end.
 """
         errors, has_tac, has_asm = compile_full(source)
         assert len(errors) == 0, f"Expected 0 errors, got {errors}"
+
+
+# ═══════════════════════════════════════════════════════════
+# TEST: DIV / MOD OPERATORS
+# ═══════════════════════════════════════════════════════════
+
+class TestDivMod:
+    """'div' and 'mod' are reserved operators and must compile end-to-end."""
+
+    def test_div_compiles(self):
+        source = """program p;
+var a, b, c : integer;
+begin
+  read(a); read(b);
+  c := a div b;
+  write(c)
+end.
+"""
+        errors, has_tac, has_asm = compile_full(source)
+        assert len(errors) == 0, f"Expected 0 errors, got {errors}"
+        assert has_tac and has_asm
+
+    def test_mod_compiles(self):
+        source = """program p;
+var a, b, c : integer;
+begin
+  read(a); read(b);
+  c := a mod b;
+  write(c)
+end.
+"""
+        errors, has_tac, has_asm = compile_full(source)
+        assert len(errors) == 0, f"Expected 0 errors, got {errors}"
+        assert has_tac and has_asm
+
+    def test_div_mod_constant_fold(self):
+        from compiler.optimizer import TACOptimizer
+        opt = TACOptimizer()
+        # truncate-toward-zero, matching x86 IDIV
+        assert opt._trunc_div(17, 5) == 3
+        assert opt._trunc_mod(17, 5) == 2
+        assert opt._trunc_div(-7, 2) == -3   # not -4 (Python floor)
+        assert opt._trunc_mod(-7, 2) == -1   # sign follows dividend
+
+
+# ═══════════════════════════════════════════════════════════
+# TEST: TEMP NAMES DO NOT COLLIDE WITH USER IDENTIFIERS
+# ═══════════════════════════════════════════════════════════
+
+class TestTempCollision:
+    """A user variable named like a temporary must not be clobbered."""
+
+    def test_user_var_named_t1(self):
+        source = """program p;
+var t1, x : integer;
+begin
+  t1 := 5;
+  x := t1 + 3;
+  write(t1)
+end.
+"""
+        errors, has_tac, has_asm = compile_full(source)
+        assert len(errors) == 0, f"Expected 0 errors, got {errors}"
+
+        # The ICG must not emit a temporary literally named 't1'.
+        icg = IntermediateCodeGenerator()
+        lexer = Lexer(source)
+        parser = Parser(lexer.tokenize())
+        ast = parser.parse()
+        tac = icg.generate(ast)
+        names = set()
+        for ins in tac:
+            for v in (ins.arg1, ins.arg2, ins.result):
+                if v is not None:
+                    names.add(str(v))
+        assert any(n.startswith('_t') for n in names), "temps should be '_t'-prefixed"
 
 
 if __name__ == '__main__':

@@ -135,11 +135,13 @@ class SemanticAnalyzer:
 
         # Register parameters
         for param in node.params:
+            ptype = param.param_type
             for pname in param.names:
                 sym_info = {
                     'kind': 'parameter',
-                    'data_type': param.param_type.base_type if param.param_type else None,
-                    'is_array': False,
+                    'data_type': ptype.base_type if ptype else None,
+                    'is_array': ptype.is_array if ptype else False,
+                    'array_size': ptype.array_size if ptype else None,
                     'line': node.line
                 }
                 self._declare(pname, 'parameter', sym_info=sym_info, line=node.line)

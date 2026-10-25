@@ -105,14 +105,21 @@ class IntermediateCodeGenerator:
         self.errors = []
 
     def new_temp(self):
-        """Generate a new temporary variable name."""
+        """Generate a new temporary variable name.
+
+        Prefixed with '_' so it can never collide with a user identifier
+        (source identifiers must start with a letter).
+        """
         self.temp_count += 1
-        return f"t{self.temp_count}"
+        return f"_t{self.temp_count}"
 
     def new_label(self):
-        """Generate a new label name."""
+        """Generate a new label name.
+
+        Prefixed with '_' so it can never collide with a user identifier.
+        """
         self.label_count += 1
-        return f"L{self.label_count}"
+        return f"_L{self.label_count}"
 
     def emit(self, op, arg1=None, arg2=None, result=None, label=None):
         """Emit a new TAC instruction."""
@@ -269,6 +276,7 @@ class IntermediateCodeGenerator:
         # Map operators
         op_map = {
             '+': '+', '-': '-', '*': '*', '/': '/',
+            'div': '/', 'mod': 'mod',
             '<': '<', '>': '>', '=': '==', '<>': '!=',
             '<=': '<=', '>=': '>=',
             'and': 'and', 'or': 'or'

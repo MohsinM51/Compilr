@@ -1122,8 +1122,8 @@
                 if (e.match(/^[A-Za-z_]\w*:$/)) return `<span class="hl-label">${e}</span>`;
                 if (e.match(/^---/)) return `<span class="hl-label">${e}</span>`;
                 e = e.replace(/\b(goto|if|ifFalse|call|param|return|read|write|end)\b/g, '<span class="hl-keyword">$1</span>');
-                e = e.replace(/\b(t\d+)\b/g, '<span class="hl-temp">$1</span>');
-                e = e.replace(/\b(L\d+)\b/g, '<span class="hl-label-ref">$1</span>');
+                e = e.replace(/\b(_t\d+)\b/g, '<span class="hl-temp">$1</span>');
+                e = e.replace(/\b(_L\d+)\b/g, '<span class="hl-label-ref">$1</span>');
                 return e;
             }).join('\n');
         }
